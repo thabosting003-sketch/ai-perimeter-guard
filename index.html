@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0e1a">
+  <title>AI Perimeter Guard Pro v3</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      background: #060911; color: #e0e6f0;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden; height: 100dvh; width: 100vw;
+    }
+    #videoContainer { position: relative; width: 100%; height: 100dvh; background: #000; }
+    video#video { width: 100%; height: 100%; object-fit: contain; background: #000; transition: filter 0.2s; }
+    video#video.night-mode { filter: brightness(1.35) contrast(1.2) saturate(1.15); }
+    canvas#canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; touch-action: none; }
+
+    #hud {
+      position: absolute; top: 12px; left: 12px; right: 12px; z-index: 30;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+      pointer-events: none;
+    }
+    .hud-col { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    .hud-col.right { align-items: flex-end; pointer-events: auto; }
+    .badge {
+      background: rgba(8, 14, 26, 0.86); border: 1px solid rgba(42, 74, 106, 0.85);
+      padding: 6px 11px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      backdrop-filter: blur(10px); color: #9ab0c8; letter-spacing: 0.4px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.4);
+    }
+    .badge.live { color: #22ff88; border-color: rgba(34, 255, 136, 0.45); }
+    .badge.human-mode { color: #ffcc00; border-color: #ffcc00; background: rgba(40, 30, 0, 0.9); }
+    .badge.rec { color: #fff; border-color: #ff3b3b; background: rgba(255, 0, 0, 0.85); animation: pulse 0.8s infinite alternate; }
+    .badge.alert {
+      color: #fff; border-color: #ff3b3b; background: rgba(255, 40, 40, 0.95);
+      font-size: 13px; padding: 8px 14px; animation: pulse 0.35s infinite alternate;
+    }
+    @keyframes pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(1.04); opacity: 0.82; } }
+
+    #menuBtn {
+      background: rgba(14, 24, 42, 0.92);
+      border: 1px solid #2a4a6a;
+      color: #fff; padding: 10px 14px;
+      border-radius: 10px; font-size: 13px; font-weight: 800;
+      backdrop-filter: blur(10px); cursor: pointer;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+      pointer-events: auto;
+    }
+    #menuBtn:active { transform: scale(0.95); }
+
+    #zoomInset {
+      position: absolute; top: 86px; left: 50%; transform: translateX(-50%);
+      z-index: 35; width: 170px; height: 105px;
+      background: #000; border: 2px solid #ffcc00; border-radius: 10px;
+      overflow: hidden; display: none;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.8);
+    }
+    #zoomInset canvas { width: 100%; height: 100%; display: block; }
+    #zoomInset span {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: rgba(0,0,0,0.75); color: #ffcc00;
+      font-size: 9px; font-weight: 800; text-align: center; padding: 2px 0;
+      letter-spacing: 0.5px;
+    }
+
+    #snapshotToast {
+      position: absolute; bottom: 112px; right: 12px; z-index: 40;
+      width: 130px; background: rgba(8, 14, 26, 0.94);
+      border: 2px solid #ff3b3b; border-radius: 10px; padding: 6px;
+      display: none; flex-direction: column; gap: 4px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+      cursor: pointer;
+    }
+    #snapshotToast img { width: 100%; border-radius: 5px; display: block; }
+    #snapshotToast span { font-size: 10px; color: #ff8080; font-weight: 700; text-align: center; }
+
+    #plateToast {
+      position: absolute; bottom: 112px; left: 12px; z-index: 40;
+      width: 140px; background: rgba(8, 14, 26, 0.94);
+      border: 2px solid #ffcc00; border-radius: 10px; padding: 6px;
+      display: none; flex-direction: column; gap: 4px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+      cursor: pointer;
+    }
+    #plateToast img { width: 100%; border-radius: 5px; display: block; }
+    #plateToast span { font-size: 10px; color: #ffcc00; font-weight: 700; text-align: center; }
+
+    #recordModal {
+      position: absolute; inset: 0; z-index: 65;
+      background: rgba(4, 7, 14, 0.96);
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 20px; gap: 14px;
+    }
+    #recordModal video { width: 100%; max-height: 55%; border-radius: 12px; border: 1px solid #2a4a6a; background: #000; }
+    .rec-modal-title { font-size: 16px; font-weight: 800; color: #22ff88; }
+    .rec-modal-actions { display: flex; gap: 10px; width: 100%; max-width: 360px; flex-wrap: wrap; }
+    .rec-btn { flex: 1; min-width: 120px; padding: 13px; border-radius: 10px; border: none; font-size: 14px; font-weight: 800; cursor: pointer; }
+    .rec-btn.save { background: #22ff88; color: #041008; }
+    .rec-btn.play { background: #1a6aff; color: #fff; }
+    .rec-btn.discard { background: #2a2a3a; color: #ff8080; border: 1px solid #ff3b3b; }
+
+    #menuDrawer {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 55;
+      background: rgba(8, 14, 26, 0.98);
+      border-top: 1px solid #2a4a6a;
+      border-radius: 20px 20px 0 0;
+      padding: 14px 14px 24px;
+      transform: translateY(105%);
+      transition: transform 0.25s ease;
+      box-shadow: 0 -10px 40px rgba(0,0,0,0.85);
+      backdrop-filter: blur(16px);
+      max-height: 78dvh; overflow-y: auto;
+    }
+    #menuDrawer.open { transform: translateY(0); }
+
+    .menu-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .menu-title { font-size: 14px; font-weight: 800; color: #fff; }
+    .close-btn { background: rgba(42, 74, 106, 0.5); border: 1px solid #2a4a6a; color: #c0d0e0; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+
+    .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .menu-btn {
+      background: rgba(16, 26, 44, 0.9); border: 1px solid #263e58;
+      color: #c8d6e8; padding: 10px 8px; border-radius: 10px;
+      font-size: 12px; font-weight: 700; text-align: center; cursor: pointer;
+    }
+    .menu-btn.on { background: #1a6aff; border-color: #1a6aff; color: #fff; }
+    .menu-btn.human-on { background: #ffb020; border-color: #ffb020; color: #000; }
+    .menu-btn.danger { background: rgba(255, 59, 59, 0.2); border-color: #ff3b3b; color: #ff8080; }
+    .menu-btn.zone-on { background: #a070ff; border-color: #a070ff; color: #fff; }
+
+    .tg-config {
+      background: rgba(10, 18, 32, 0.9); border: 1px solid #263e58;
+      border-radius: 10px; padding: 10px; margin-bottom: 10px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .tg-config label { font-size: 11px; color: #9ab0c8; font-weight: 700; }
+    .tg-config input {
+      background: #0d1626; border: 1px solid #2a4a6a; color: #fff;
+      padding: 8px 10px; border-radius: 6px; font-size: 12px; width: 100%;
+    }
+
+    #logPanel {
+      background: rgba(10, 18, 32, 0.9); border: 1px solid #263e58;
+      border-radius: 10px; padding: 8px; max-height: 85px; overflow-y: auto;
+      font-size: 11px; margin-bottom: 10px;
+    }
+    #logPanel h4 { color: #ff6060; margin-bottom: 4px; font-size: 11px; }
+    .log-item { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 4px 0; color: #c8d6e8; }
+    .log-item small { color: #7a90a8; display: block; }
+
+    #evidencePanel {
+      background: rgba(10, 18, 32, 0.9); border: 1px solid #263e58;
+      border-radius: 10px; padding: 8px; max-height: 140px; overflow-y: auto;
+      font-size: 11px; margin-bottom: 10px; display: none;
+    }
+    .ev-item {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.08); padding: 6px 0; gap: 8px;
+    }
+    .ev-item span { color: #c8d6e8; flex: 1; }
+    .ev-item button {
+      background: #1a6aff; border: none; color: #fff; border-radius: 6px;
+      padding: 4px 8px; font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .ev-item button.del { background: #ff3b3b; }
+
+    #controls {
+      position: absolute; bottom: 36px; left: 0; right: 0; z-index: 50;
+      display: flex; justify-content: center; gap: 8px; padding: 0 12px;
+      pointer-events: auto;
+    }
+    button.main-btn {
+      background: rgba(12, 20, 36, 0.94); color: #e0e6f0;
+      border: 1px solid #2a4a6a; padding: 11px 8px;
+      border-radius: 12px; font-size: 12px; font-weight: 700;
+      backdrop-filter: blur(10px); cursor: pointer;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+      transition: all 0.15s; touch-action: manipulation;
+      flex: 1; max-width: 135px; text-align: center;
+    }
+    button.main-btn:active { transform: scale(0.95); }
+    button.main-btn.primary { background: #1a6aff; border-color: #1a6aff; color: #fff; }
+    button.main-btn.active { background: #1a6aff; border-color: #1a6aff; color: #fff; }
+    button.main-btn.fence-on { background: #ff3b3b; border-color: #ff3b3b; color: #fff; }
+    button.main-btn.zone-on { background: #a070ff; border-color: #a070ff; color: #fff; }
+    button.main-btn.recording { background: #ff1a1a; border-color: #ff1a1a; color: #fff; animation: pulse 0.8s infinite alternate; }
+
+    #loader {
+      position: absolute; inset: 0; z-index: 60;
+      background: rgba(6, 9, 17, 0.96);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; text-align: center; padding: 24px;
+    }
+    .spinner {
+      width: 48px; height: 48px; border: 4px solid rgba(26,106,255,0.2);
+      border-top-color: #1a6aff; border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+  <link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+  <div id="videoContainer">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+
+    <div id="hud">
+      <div class="hud-col">
+        <div id="statusBadge" class="badge">Initializing...</div>
+        <div id="statsBadge" class="badge">FPS: 0 | Targets: 0 | Breaches: 0</div>
+      </div>
+      <div class="hud-col right">
+        <button id="menuBtn">☰ MENU</button>
+        <div id="recBadge" class="badge rec" style="display:none;">⏺ REC</div>
+        <div id="alertBadge" class="badge alert" style="display:none;">⚠ BREACH</div>
+      </div>
+    </div>
+
+    <div id="zoomInset">
+      <canvas id="zoomCanvas" width="340" height="210"></canvas>
+      <span id="zoomLabel">HD ZOOM</span>
+    </div>
+
+    <div id="plateToast" title="Tap to save plate image">
+      <img id="plateImg" alt="Number Plate">
+      <span id="plateLabel">PLATE (Tap)</span>
+    </div>
+
+    <div id="snapshotToast" title="Tap to save HD image">
+      <img id="snapshotImg" alt="Breach Capture">
+      <span id="snapshotLabel">HD EVIDENCE (Tap)</span>
+    </div>
+
+    <div id="recordModal">
+      <div class="rec-modal-title">✅ RECORDING COMPLETE</div>
+      <video id="recPreview" controls playsinline></video>
+      <div class="rec-modal-actions">
+        <button id="saveRecBtn" class="rec-btn save">⬇ Save to Phone</button>
+        <button id="playRecBtn" class="rec-btn play">▶ Open in Player</button>
+        <button id="discardRecBtn" class="rec-btn discard">Discard</button>
+      </div>
+    </div>
+
+    <div id="menuDrawer">
+      <div class="menu-header">
+        <div class="menu-title">⚙️ CONTROL MENU v3</div>
+        <button class="close-btn" id="closeMenuBtn">Close ✕</button>
+      </div>
+
+      <div class="menu-grid">
+        <div id="humanModeChip" class="menu-btn">👤 Human / Vehicle Mode</div>
+        <div id="zoneDrawChip" class="menu-btn">⬛ Draw Intrusion Zone</div>
+        <div id="loiterChip" class="menu-btn on">⏱ Loitering: 6s</div>
+        <div id="industrialChip" class="menu-btn">Industrial / Forklift</div>
+        <div id="nightChip" class="menu-btn">Night Vision Boost</div>
+        <div id="audioChip" class="menu-btn on">Siren + Voice (ON)</div>
+        <div id="motionChip" class="menu-btn">Motion: MEDIUM</div>
+        <div id="testAlarmChip" class="menu-btn danger">🔊 Test Alarm</div>
+        <div id="evidenceChip" class="menu-btn">📁 Evidence Gallery</div>
+        <div id="clearAllChip" class="menu-btn danger">Clear Zones & Fence</div>
+      </div>
+
+      <div class="tg-config">
+        <label>📲 Telegram Bot Token (optional)</label>
+        <input id="tgToken" type="text" placeholder="123456:ABC-DEF...">
+        <label>💬 Telegram Chat ID</label>
+        <input id="tgChatId" type="text" placeholder="Your chat ID">
+        <div class="menu-grid" style="margin-bottom:0;">
+          <div id="tgSaveChip" class="menu-btn on">Save Telegram</div>
+          <div id="tgTestChip" class="menu-btn">Test Telegram</div>
+        </div>
+      </div>
+
+      <div id="evidencePanel">
+        <h4 style="color:#22ff88; margin-bottom:6px; font-size:11px;">EVIDENCE GALLERY</h4>
+        <div id="evidenceList"></div>
+      </div>
+
+      <div id="logPanel">
+        <h4>BREACH LOG</h4>
+        <div id="logList"></div>
+      </div>
+
+      <div class="menu-grid" style="margin-bottom:0;">
+        <div id="hideMenuBtn" class="menu-btn" style="grid-column: span 2;">Resume Camera</div>
+      </div>
+    </div>
+
+    <div id="controls">
+      <button id="startBtn" class="main-btn primary">Start Camera</button>
+      <button id="fenceBtn" class="main-btn">Draw Fence</button>
+      <button id="recBtn" class="main-btn">⏺ Record HD</button>
+    </div>
+
+    <div id="loader">
+      <div class="spinner"></div>
+      <div id="loaderText">Loading AI Model (COCO-SSD)...</div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const statusBadge = document.getElementById('statusBadge');
+    const statsBadge = document.getElementById('statsBadge');
+    const alertBadge = document.getElementById('alertBadge');
+    const recBadge = document.getElementById('recBadge');
+    const loader = document.getElementById('loader');
+    const loaderText = document.getElementById('loaderText');
+    const startBtn = document.getElementById('startBtn');
+    const fenceBtn = document.getElementById('fenceBtn');
+    const recBtn = document.getElementById('recBtn');
+    const menuBtn = document.getElementById('menuBtn');
+    const menuDrawer = document.getElementById('menuDrawer');
+    const closeMenuBtn = document.getElementById('closeMenuBtn');
+    const hideMenuBtn = document.getElementById('hideMenuBtn');
+    const clearAllChip = document.getElementById('clearAllChip');
+
+    const humanModeChip = document.getElementById('humanModeChip');
+    const zoneDrawChip = document.getElementById('zoneDrawChip');
+    const loiterChip = document.getElementById('loiterChip');
+    const industrialChip = document.getElementById('industrialChip');
+    const nightChip = document.getElementById('nightChip');
+    const audioChip = document.getElementById('audioChip');
+    const motionChip = document.getElementById('motionChip');
+    const testAlarmChip = document.getElementById('testAlarmChip');
+    const evidenceChip = document.getElementById('evidenceChip');
+    const logList = document.getElementById('logList');
+    const evidencePanel = document.getElementById('evidencePanel');
+    const evidenceList = document.getElementById('evidenceList');
+    const snapshotToast = document.getElementById('snapshotToast');
+    const snapshotImg = document.getElementById('snapshotImg');
+    const snapshotLabel = document.getElementById('snapshotLabel');
+
+    const zoomInset = document.getElementById('zoomInset');
+    const zoomCanvas = document.getElementById('zoomCanvas');
+    const zoomCtx = zoomCanvas.getContext('2d');
+    const zoomLabel = document.getElementById('zoomLabel');
+
+    const plateToast = document.getElementById('plateToast');
+    const plateImg = document.getElementById('plateImg');
+    const plateLabel = document.getElementById('plateLabel');
+
+    const recordModal = document.getElementById('recordModal');
+    const recPreview = document.getElementById('recPreview');
+    const saveRecBtn = document.getElementById('saveRecBtn');
+    const playRecBtn = document.getElementById('playRecBtn');
+    const discardRecBtn = document.getElementById('discardRecBtn');
+
+    const tgToken = document.getElementById('tgToken');
+    const tgChatId = document.getElementById('tgChatId');
+    const tgSaveChip = document.getElementById('tgSaveChip');
+    const tgTestChip = document.getElementById('tgTestChip');
+
+    let model = null;
+    let stream = null;
+    let detecting = false;
+    let fenceLine = null;
+    let zones = []; // [{x, y, w, h, color, id}]
+    let drawingFence = false;
+    let drawingZone = false;
+    let zoneStart = null;
+    let trackedObjects = new Map();
+    let nextId = 1;
+    let alertTimeout = null;
+    let snapshotTimeout = null;
+    let plateTimeout = null;
+
+    let humanMode = false;
+    let industrialMode = false;
+    let nightMode = false;
+    let audioEnabled = true;
+    let motionSensitivity = 1;
+    let loiterLimitSec = 6;
+    let breachCount = 0;
+    let lastFrameTime = performance.now();
+    let fps = 0;
+    let movingTargetsCount = 0;
+
+    // Telegram settings
+    let telegramToken = '';
+    let telegramChatId = '';
+
+    // Recording state
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
+    let recStreamCanvas = null;
+    let recCtx = null;
+    let recAnimId = null;
+    let lastBlobUrl = null;
+    let lastBlob = null;
+
+    // Auto pre/post alarm recording
+    let autoRecActive = false;
+    let autoRecTimeout = null;
+    let rollingFrames = [];
+
+    let audioCtx = null;
+    function unlockAudio() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.0001;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.01);
+      } catch (e) {}
+    }
+
+    function playSiren() {
+      if (!audioEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        [0, 0.35, 0.7].forEach((offset, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'square';
+          const f1 = i % 2 === 0 ? 960 : 720;
+          osc.frequency.setValueAtTime(f1, audioCtx.currentTime + offset);
+          gain.gain.setValueAtTime(0.25, audioCtx.currentTime + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + offset + 0.3);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + offset);
+          osc.stop(audioCtx.currentTime + offset + 0.32);
+        });
+      } catch (e) {}
+    }
+
+    function speakAlert(label) {
+      if (!audioEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(`Warning. ${label} detected in restricted area.`);
+        u.rate = 1.0;
+        u.pitch = 0.9;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function vibrateAlert() {
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 500]);
+    }
+
+    function mapLabel(cls) {
+      if (industrialMode && (cls === 'truck' || cls === 'car' || cls === 'bus')) return 'FORKLIFT / HEAVY';
+      return cls.toUpperCase();
+    }
+
+    function getMotionThreshold() {
+      if (motionSensitivity === 0) return 0.032;
+      if (motionSensitivity === 2) return 0.009;
+      return 0.018;
+    }
+
+    function filterTargets(predictions) {
+      const cw = canvas.width || video.videoWidth || 1;
+      const ch = canvas.height || video.videoHeight || 1;
+      return predictions.filter(p => {
+        if (!['person','car','truck','bus','motorcycle'].includes(p.class)) return false;
+        if (p.score < 0.45) return false;
+        const [x, y, w, h] = p.bbox;
+        const areaRatio = (w * h) / (cw * ch);
+        if (areaRatio > 0.65) return false;
+        return true;
+      });
+    }
+
+    async function initModel() {
+      try {
+        loaderText.textContent = "Downloading AI Model...";
+        model = await cocoSsd.load();
+        loader.style.display = 'none';
+        statusBadge.textContent = "Model Ready — Start Camera";
+        statusBadge.classList.add('live');
+      } catch (err) {
+        loaderText.textContent = "Model Load Failed: " + err.message;
+      }
+    }
+
+    async function startCamera() {
+      if (!model) return;
+      unlockAudio();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1920, min: 1280 }, height: { ideal: 1080, min: 720 }, frameRate: { ideal: 30 } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        startBtn.textContent = "Scanning...";
+        startBtn.classList.remove('primary');
+        startBtn.classList.add('active');
+        updateStatusText();
+        detecting = true;
+        detectLoop();
+      } catch (err) {
+        statusBadge.textContent = "Camera Error: " + err.message;
+      }
+    }
+
+    function updateStatusText() {
+      if (!detecting) return;
+      if (humanMode) {
+        statusBadge.textContent = "👤 HUMAN / VEHICLE (HD) — ARMED";
+        statusBadge.classList.add('human-mode'); statusBadge.classList.remove('live');
+      } else if (zones.length > 0) {
+        statusBadge.textContent = `⬛ ZONES ARMED (${zones.length}) — Monitoring`;
+        statusBadge.classList.remove('human-mode'); statusBadge.classList.add('live');
+      } else if (fenceLine) {
+        statusBadge.textContent = "FENCE ARMED — Monitoring";
+        statusBadge.classList.remove('human-mode'); statusBadge.classList.add('live');
+      } else {
+        statusBadge.textContent = "LIVE HD — AI Active";
+        statusBadge.classList.remove('human-mode'); statusBadge.classList.add('live');
+      }
+    }
+
+    async function detectLoop() {
+      if (!detecting || !model) return;
+      if (video.readyState < 2) { requestAnimationFrame(detectLoop); return; }
+
+      const now = performance.now();
+      const dt = now - lastFrameTime;
+      lastFrameTime = now;
+      fps = Math.round(1000 / Math.max(dt, 1));
+
+      try {
+        const rawPredictions = await model.detect(video);
+        const targets = filterTargets(rawPredictions);
+
+        updateTracking(targets);
+        drawOverlay(rawPredictions, targets);
+
+        // Auto zoom on vehicles in human mode
+        if (humanMode) {
+          const vehicles = targets.filter(p => p.class !== 'person' && p.class !== 'motorcycle');
+          if (vehicles.length > 0) updateZoomInset(vehicles.reduce((a, b) => a.score > b.score ? a : b));
+          else if (targets.length > 0) updateZoomInset(targets.reduce((a, b) => a.score > b.score ? a : b));
+          else zoomInset.style.display = 'none';
+        } else {
+          zoomInset.style.display = 'none';
+        }
+
+        statsBadge.textContent = `FPS: ${fps} | Targets: ${targets.length} | Zones: ${zones.length} | Breaches: ${breachCount}`;
+
+        // Check zone intrusions & loitering
+        if (zones.length > 0 && targets.length > 0) {
+          checkZonesAndLoitering(targets);
+        }
+
+        // Human mode moving target detection
+        if (humanMode && targets.length > 0 && !alertTimeout) {
+          const movingTargets = targets.filter(p => {
+            return [...trackedObjects.values()].some(obj =>
+              obj.label === p.class &&
+              Math.hypot((p.bbox[0] + p.bbox[2]/2)/canvas.width - obj.cx,
+                         (p.bbox[1] + p.bbox[3]*0.85)/canvas.height - obj.cy) < 0.25 &&
+              obj.isMoving
+            );
+          });
+          if (movingTargets.length > 0) {
+            const topTarget = movingTargets.reduce((a, b) => a.score > b.score ? a : b);
+            triggerAlert(topTarget.class, 'MOTION', topTarget.bbox);
+          }
+        }
+
+        // Fence crossing
+        if (!humanMode && fenceLine && targets.length > 0 && zones.length === 0) {
+          checkFenceCrossing(targets);
+        }
+
+        // Update rolling pre-alarm frames
+        rollingFrames.push(performance.now());
+        if (rollingFrames.length > 120) rollingFrames.shift();
+      } catch (e) {}
+
+      requestAnimationFrame(detectLoop);
+    }
+
+    function updateZoomInset(pred) {
+      try {
+        const [x, y, w, h] = pred.bbox;
+        const cropW = Math.max(w * 0.9, 60);
+        const cropH = Math.max(h * 0.42, 40);
+        const cropX = Math.max(0, x + (w - cropW) / 2);
+        const cropY = Math.max(0, y + h - cropH);
+
+        zoomCtx.imageSmoothingEnabled = true;
+        zoomCtx.imageSmoothingQuality = 'high';
+        zoomCtx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, zoomCanvas.width, zoomCanvas.height);
+        zoomLabel.textContent = pred.class === 'person' ? 'HD ZOOM: PERSON' : 'HD ZOOM: PLATE / FRONT';
+        zoomInset.style.display = 'block';
+      } catch (e) {}
+    }
+
+    function updateTracking(targets) {
+      const now = Date.now();
+      const activeIds = new Set();
+      const threshold = getMotionThreshold();
+      movingTargetsCount = 0;
+
+      targets.forEach(p => {
+        const [x, y, w, h] = p.bbox;
+        const cx = (x + w / 2) / canvas.width;
+        const cy = (y + h * 0.85) / canvas.height;
+
+        let matchedId = null;
+        let minDist = 0.25;
+        for (const [id, obj] of trackedObjects) {
+          const dist = Math.hypot(cx - obj.cx, cy - obj.cy);
+          if (dist < minDist) { minDist = dist; matchedId = id; }
+        }
+
+        if (matchedId === null) {
+          matchedId = nextId++;
+          const color = humanMode ? '#ffcc00' : ['#00e5ff', '#ffb020', '#22ff88', '#ff60d0', '#a070ff'][matchedId % 5];
+          trackedObjects.set(matchedId, {
+            id: matchedId, cx, cy,
+            prevSide: fenceLine ? sideOfLine(cx, cy, fenceLine) : 0,
+            lastSeen: now, firstSeen: now,
+            trail: [{ x: cx, y: cy }],
+            label: p.class, color,
+            isMoving: false, moveScore: 0,
+            loiterStart: null, loiterTriggered: false,
+            dirX: 1, dirY: 0
+          });
+        } else {
+          const obj = trackedObjects.get(matchedId);
+          const delta = Math.hypot(cx - obj.cx, cy - obj.cy);
+          if (delta > 0.002) {
+            obj.dirX = cx - obj.cx;
+            obj.dirY = cy - obj.cy;
+          }
+          obj.moveScore = obj.moveScore * 0.6 + delta * 0.4;
+          obj.isMoving = obj.moveScore > threshold;
+          if (obj.isMoving) movingTargetsCount++;
+
+          obj.cx = cx; obj.cy = cy; obj.lastSeen = now;
+          obj.label = p.class;
+          if (humanMode) obj.color = '#ffcc00';
+          if (obj.isMoving) {
+            obj.trail.push({ x: cx, y: cy });
+            if (obj.trail.length > 24) obj.trail.shift();
+          }
+        }
+        activeIds.add(matchedId);
+      });
+
+      for (const [id, obj] of trackedObjects) {
+        if (!activeIds.has(id) && now - obj.lastSeen > 1800) trackedObjects.delete(id);
+      }
+    }
+
+    function pointInRect(px, py, r) {
+      return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+    }
+
+    function checkZonesAndLoitering(targets) {
+      const now = Date.now();
+      targets.forEach(p => {
+        const [x, y, w, h] = p.bbox;
+        const cx = (x + w / 2) / canvas.width;
+        const cy = (y + h * 0.85) / canvas.height;
+
+        // Find tracked object
+        let matchedObj = null;
+        for (const obj of trackedObjects.values()) {
+          if (Math.hypot(cx - obj.cx, cy - obj.cy) < 0.25) { matchedObj = obj; break; }
+        }
+
+        zones.forEach(z => {
+          if (pointInRect(cx, cy, z)) {
+            if (matchedObj) {
+              if (!matchedObj.loiterStart) matchedObj.loiterStart = now;
+              const dwell = (now - matchedObj.loiterStart) / 1000;
+              if (dwell >= loiterLimitSec && !matchedObj.loiterTriggered && !alertTimeout) {
+                matchedObj.loiterTriggered = true;
+                triggerAlert(p.class, `LOITERING ${loiterLimitSec}s`, p.bbox);
+              }
+            }
+          } else {
+            if (matchedObj && matchedObj.loiterStart) {
+              matchedObj.loiterStart = null;
+              matchedObj.loiterTriggered = false;
+            }
+          }
+        });
+      });
+    }
+
+    function drawOverlay(predictions, targets) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw multiple zones
+      zones.forEach((z, idx) => {
+        const x = z.x * canvas.width, y = z.y * canvas.height;
+        const w = z.w * canvas.width, h = z.h * canvas.height;
+        ctx.fillStyle = 'rgba(160, 112, 255, 0.14)';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#a070ff';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 6]);
+        ctx.strokeRect(x, y, w, h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#c8a0ff';
+        ctx.font = 'bold 13px system-ui';
+        ctx.fillText(`ZONE ${idx + 1} (${loiterLimitSec}s)`, x + 8, y + 20);
+      });
+
+      // Draw trails
+      for (const [id, obj] of trackedObjects) {
+        if (obj.trail.length > 1) {
+          ctx.strokeStyle = obj.color;
+          ctx.lineWidth = humanMode ? 5 : 3.5;
+          ctx.shadowColor = obj.color;
+          ctx.shadowBlur = humanMode ? 12 : 4;
+          ctx.beginPath();
+          obj.trail.forEach((pt, idx) => {
+            const px = pt.x * canvas.width, py = pt.y * canvas.height;
+            if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          const last = obj.trail[obj.trail.length - 1];
+          ctx.fillStyle = obj.color;
+          ctx.beginPath(); ctx.arc(last.x * canvas.width, last.y * canvas.height, 6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // Draw boxes + IDs + arrows
+      targets.forEach(p => {
+        const [x, y, w, h] = p.bbox;
+        const isHuman = p.class === 'person';
+        ctx.strokeStyle = humanMode ? '#ffcc00' : (isHuman ? '#1a6aff' : '#00e5ff');
+        ctx.lineWidth = humanMode ? 4 : 3;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = humanMode ? '#ffcc00' : '#1a6aff';
+        ctx.font = 'bold 14px system-ui';
+
+        // Find matching tracked object for ID + direction
+        const cx = (x + w / 2) / canvas.width;
+        const cy = (y + h * 0.85) / canvas.height;
+        let matchedId = null, dir = null;
+        for (const [id, obj] of trackedObjects) {
+          if (Math.hypot(cx - obj.cx, cy - obj.cy) < 0.25) { matchedId = id; dir = obj; break; }
+        }
+
+        const idTxt = matchedId ? `ID#${matchedId} ` : '';
+        ctx.fillText(`${idTxt}${mapLabel(p.class)} ${(p.score * 100).toFixed(0)}%`, x, Math.max(y - 8, 20));
+
+        if (dir && dir.isMoving) {
+          const startX = cx * canvas.width, startY = cy * canvas.height;
+          const len = 34;
+          const angle = Math.atan2(dir.dirY, dir.dirX);
+          const endX = startX + Math.cos(angle) * len;
+          const endY = startY + Math.sin(angle) * len;
+          ctx.strokeStyle = humanMode ? '#ffcc00' : '#00e5ff';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY); ctx.stroke();
+          // arrowhead
+          ctx.beginPath();
+          ctx.moveTo(endX, endY);
+          ctx.lineTo(endX - 10 * Math.cos(angle - 0.5), endY - 10 * Math.sin(angle - 0.5));
+          ctx.moveTo(endX, endY);
+          ctx.lineTo(endX - 10 * Math.cos(angle + 0.5), endY - 10 * Math.sin(angle + 0.5));
+          ctx.stroke();
+        }
+      });
+
+      // Draw fence
+      if (fenceLine && !humanMode && zones.length === 0) {
+        const x1 = fenceLine.x1 * canvas.width, y1 = fenceLine.y1 * canvas.height;
+        const x2 = fenceLine.x2 * canvas.width, y2 = fenceLine.y2 * canvas.height;
+        ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 6; ctx.setLineDash([14, 10]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ff3b3b';
+        ctx.beginPath(); ctx.arc(x1, y1, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x2, y2, 9, 0, Math.PI * 2); ctx.fill();
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        ctx.fillStyle = 'rgba(255, 59, 59, 0.95)';
+        ctx.font = 'bold 14px system-ui';
+        ctx.fillText('⛔ PROTECTED ZONE', mx - 75, my - 12);
+      }
+    }
+
+    function sideOfLine(px, py, line) {
+      return (px - line.x1) * (line.y2 - line.y1) - (py - line.y1) * (line.x2 - line.x1);
+    }
+
+    function checkFenceCrossing(targets) {
+      const DEADBAND = 0.004;
+      targets.forEach(p => {
+        const [x, y, w, h] = p.bbox;
+        const cx = (x + w / 2) / canvas.width;
+        const cy = (y + h * 0.85) / canvas.height;
+        let matchedId = null, minDist = 0.25;
+        for (const [id, obj] of trackedObjects) {
+          const dist = Math.hypot(cx - obj.cx, cy - obj.cy);
+          if (dist < minDist) { minDist = dist; matchedId = id; }
+        }
+        if (matchedId !== null) {
+          const obj = trackedObjects.get(matchedId);
+          const currSide = sideOfLine(cx, cy, fenceLine);
+          if (obj.prevSide !== 0 && currSide !== 0) {
+            const prevSign = obj.prevSide > DEADBAND ? 1 : (obj.prevSide < -DEADBAND ? -1 : 0);
+            const currSign = currSide > DEADBAND ? 1 : (currSide < -DEADBAND ? -1 : 0);
+            if (prevSign !== 0 && currSign !== 0 && prevSign !== currSign && !alertTimeout) {
+              triggerAlert(p.class, 'CROSSED FENCE', p.bbox);
+            }
+          }
+          obj.prevSide = currSide;
+        }
+      });
+    }
+
+    function triggerAlert(className, reason, bbox) {
+      if (alertTimeout) return;
+      breachCount++;
+      const humanLabel = mapLabel(className);
+      alertBadge.style.display = 'block';
+      alertBadge.textContent = `⚠ ${humanLabel}: ${reason}`;
+      playSiren();
+      speakAlert(`${humanLabel} ${reason}`);
+      vibrateAlert();
+      captureHDSnapshot(humanLabel, bbox, className, reason);
+      addLogEntry(humanLabel, reason);
+      sendTelegramAlert(humanLabel, reason);
+      startAutoPostRecording();
+
+      alertTimeout = setTimeout(() => {
+        alertBadge.style.display = 'none';
+        alertTimeout = null;
+      }, 4500);
+    }
+
+    function captureHDSnapshot(label, bbox, className, reason) {
+      try {
+        const vw = video.videoWidth, vh = video.videoHeight;
+        const snapCanvas = document.createElement('canvas');
+        snapCanvas.width = vw; snapCanvas.height = vh;
+        const sctx = snapCanvas.getContext('2d');
+        sctx.drawImage(video, 0, 0, vw, vh);
+        sctx.drawImage(canvas, 0, 0, vw, vh);
+        const dataUrl = snapCanvas.toDataURL('image/jpeg', 0.95);
+        snapshotImg.src = dataUrl;
+        snapshotLabel.textContent = `HD ${label} (Tap)`;
+        snapshotToast.style.display = 'flex';
+        snapshotToast.onclick = () => downloadDataUrl(dataUrl, `HD_breach_${Date.now()}.jpg`);
+        if (snapshotTimeout) clearTimeout(snapshotTimeout);
+        snapshotTimeout = setTimeout(() => { snapshotToast.style.display = 'none'; }, 6000);
+
+        // Add to evidence list
+        addEvidenceItem('snapshot', `${label} @ ${new Date().toLocaleTimeString()} (${reason})`, dataUrl);
+
+        if (bbox && className !== 'person') {
+          const [x, y, w, h] = bbox;
+          const plateCanvas = document.createElement('canvas');
+          const cropW = Math.max(w * 0.7, 80);
+          const cropH = Math.max(h * 0.32, 40);
+          plateCanvas.width = 640;
+          plateCanvas.height = Math.round(640 * (cropH / cropW));
+          const pctx = plateCanvas.getContext('2d');
+          pctx.imageSmoothingEnabled = true;
+          pctx.imageSmoothingQuality = 'high';
+          pctx.drawImage(video, x + w * 0.15, y + h * 0.63, cropW, cropH, 0, 0, plateCanvas.width, plateCanvas.height);
+          const plateUrl = plateCanvas.toDataURL('image/jpeg', 0.95);
+          plateImg.src = plateUrl;
+          plateLabel.textContent = `PLATE HD (Tap)`;
+          plateToast.style.display = 'flex';
+          plateToast.onclick = () => downloadDataUrl(plateUrl, `HD_plate_${Date.now()}.jpg`);
+          if (plateTimeout) clearTimeout(plateTimeout);
+          plateTimeout = setTimeout(() => { plateToast.style.display = 'none'; }, 8000);
+          addEvidenceItem('plate', `Plate @ ${new Date().toLocaleTimeString()} (${label})`, plateUrl);
+        }
+      } catch (e) {}
+    }
+
+    function addLogEntry(label, reason) {
+      const item = document.createElement('div');
+      item.className = 'log-item';
+      item.innerHTML = `<strong>⚠ ${label}</strong><small>${new Date().toLocaleTimeString()} — ${reason}</small>`;
+      logList.prepend(item);
+      while (logList.children.length > 8) logList.removeChild(logList.lastChild);
+    }
+
+    // ================= EVIDENCE GALLERY =================
+    function addEvidenceItem(type, title, dataUrlOrBlobUrl) {
+      const item = document.createElement('div');
+      item.className = 'ev-item';
+      const label = document.createElement('span');
+      label.textContent = `[${type.toUpperCase()}] ${title}`;
+      const dlBtn = document.createElement('button');
+      dlBtn.textContent = 'Save';
+      dlBtn.onclick = () => {
+        const a = document.createElement('a');
+        a.href = dataUrlOrBlobUrl;
+        a.download = `Evidence_${type}_${Date.now()}.${type === 'video' ? 'webm' : 'jpg'}`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      };
+      const delBtn = document.createElement('button');
+      delBtn.className = 'del'; delBtn.textContent = '✕';
+      delBtn.onclick = () => { item.remove(); };
+      item.appendChild(label); item.appendChild(dlBtn); item.appendChild(delBtn);
+      evidenceList.prepend(item);
+    }
+
+    // ================= TELEGRAM ALERT =================
+    async function sendTelegramAlert(label, reason) {
+      if (!telegramToken || !telegramChatId) return;
+      try {
+        const text = `🚨 AI PERIMETER BREACH\nTarget: ${label}\nReason: ${reason}\nTime: ${new Date().toLocaleString()}`;
+        const url = `https://api.telegram.org/bot${telegramToken}/sendMessage`;
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: telegramChatId, text })
+        });
+      } catch (e) { console.warn("Telegram send failed", e); }
+    }
+
+    tgSaveChip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      telegramToken = tgToken.value.trim();
+      telegramChatId = tgChatId.value.trim();
+      localStorage.setItem('tgToken', telegramToken);
+      localStorage.setItem('tgChatId', telegramChatId);
+      tgSaveChip.textContent = '✅ Saved';
+      setTimeout(() => { tgSaveChip.textContent = 'Save Telegram'; }, 1500);
+    });
+
+    tgTestChip.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      telegramToken = tgToken.value.trim();
+      telegramChatId = tgChatId.value.trim();
+      if (!telegramToken || !telegramChatId) { tgTestChip.textContent = 'Enter Token/Chat'; return; }
+      await sendTelegramAlert('TEST', 'Test alert from AI Perimeter Guard');
+      tgTestChip.textContent = 'Sent ✅';
+      setTimeout(() => { tgTestChip.textContent = 'Test Telegram'; }, 2000);
+    });
+
+    // ================= RECORDING =================
+    function startRecording() {
+      if (!stream || isRecording) return;
+      try {
+        recordedChunks = [];
+        recStreamCanvas = document.createElement('canvas');
+        recStreamCanvas.width = video.videoWidth;
+        recStreamCanvas.height = video.videoHeight;
+        recCtx = recStreamCanvas.getContext('2d');
+
+        function drawRecFrame() {
+          if (!isRecording) return;
+          recCtx.drawImage(video, 0, 0, recStreamCanvas.width, recStreamCanvas.height);
+          recCtx.drawImage(canvas, 0, 0, recStreamCanvas.width, recStreamCanvas.height);
+          if (humanMode && zoomInset.style.display !== 'none') {
+            const insetW = Math.round(recStreamCanvas.width * 0.28);
+            const insetH = Math.round(insetW * (zoomCanvas.height / zoomCanvas.width));
+            const ix = Math.round((recStreamCanvas.width - insetW) / 2);
+            const iy = Math.round(recStreamCanvas.height * 0.14);
+            recCtx.strokeStyle = '#ffcc00'; recCtx.lineWidth = 4;
+            recCtx.drawImage(zoomCanvas, ix, iy, insetW, insetH);
+            recCtx.strokeRect(ix, iy, insetW, insetH);
+          }
+          recAnimId = requestAnimationFrame(drawRecFrame);
+        }
+
+        const recStream = recStreamCanvas.captureStream(30);
+        const candidateTypes = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
+        let mimeType = candidateTypes.find(t => MediaRecorder.isTypeSupported(t)) || '';
+        const options = { videoBitsPerSecond: 8000000 };
+        if (mimeType) options.mimeType = mimeType;
+        mediaRecorder = new MediaRecorder(recStream, options);
+        mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          const actualType = mediaRecorder.mimeType || mimeType || 'video/webm';
+          const blob = new Blob(recordedChunks, { type: actualType.split(';')[0] });
+          const url = URL.createObjectURL(blob);
+          if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+          lastBlobUrl = url; lastBlob = blob;
+          recPreview.src = url; recPreview.load();
+          recordModal.style.display = 'flex';
+          const ext = actualType.includes('mp4') ? 'mp4' : 'webm';
+          saveRecBtn.dataset.ext = ext;
+          addEvidenceItem('video', `Manual Recording @ ${new Date().toLocaleTimeString()}`, url);
+        };
+
+        mediaRecorder.start(200);
+        isRecording = true;
+        drawRecFrame();
+        recBtn.textContent = "⏹ Stop";
+        recBtn.classList.add('recording');
+        recBadge.style.display = 'block';
+      } catch (e) { statusBadge.textContent = "Record error: " + e.message; }
+    }
+
+    function stopRecording() {
+      if (!isRecording || !mediaRecorder) return;
+      isRecording = false;
+      if (recAnimId) cancelAnimationFrame(recAnimId);
+      mediaRecorder.stop();
+      recBtn.textContent = "⏺ Record HD";
+      recBtn.classList.remove('recording');
+      recBadge.style.display = 'none';
+    }
+
+    // Auto post-alarm recording for 8 seconds
+    function startAutoPostRecording() {
+      if (isRecording) return;
+      if (autoRecActive) return;
+      autoRecActive = true;
+      startRecording();
+      autoRecTimeout = setTimeout(() => {
+        if (isRecording) stopRecording();
+        autoRecActive = false;
+      }, 8000);
+    }
+
+    function downloadDataUrl(dataUrl, filename) {
+      const a = document.createElement('a');
+      a.href = dataUrl; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+
+    saveRecBtn.addEventListener('click', async () => {
+      if (!lastBlob) return;
+      const ext = saveRecBtn.dataset.ext || 'webm';
+      const fileName = `AI_Perimeter_HD_${Date.now()}.${ext}`;
+      const file = new File([lastBlob], fileName, { type: lastBlob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'AI Perimeter Recording' });
+          recordModal.style.display = 'none';
+          statusBadge.textContent = "Saved HD via Share";
+          return;
+        } catch (e) {}
+      }
+      const a = document.createElement('a');
+      a.href = lastBlobUrl; a.download = fileName;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      recordModal.style.display = 'none';
+      statusBadge.textContent = "Saved HD to Downloads";
+    });
+
+    playRecBtn.addEventListener('click', () => {
+      if (!lastBlobUrl) return;
+      const w = window.open(lastBlobUrl, '_blank');
+      if (!w) recPreview.play();
+    });
+
+    discardRecBtn.addEventListener('click', () => {
+      recordModal.style.display = 'none';
+      if (lastBlobUrl) { URL.revokeObjectURL(lastBlobUrl); lastBlobUrl = null; lastBlob = null; }
+    });
+
+    recBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); unlockAudio();
+      if (!isRecording) {
+        if (!stream) { statusBadge.textContent = "Start Camera first"; return; }
+        startRecording();
+      } else stopRecording();
+    });
+
+    // ================= CANVAS DRAW (FENCE OR ZONE) =================
+    function handleCanvasTap(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+
+      if (drawingZone) {
+        if (!zoneStart) {
+          zoneStart = { x, y };
+          statusBadge.textContent = "Tap opposite corner to finish zone";
+        } else {
+          const zx = Math.min(zoneStart.x, x);
+          const zy = Math.min(zoneStart.y, y);
+          const zw = Math.abs(x - zoneStart.x);
+          const zh = Math.abs(y - zoneStart.y);
+          if (zw > 0.05 && zh > 0.05) {
+            zones.push({ x: zx, y: zy, w: zw, h: zh, id: Date.now() });
+          }
+          zoneStart = null;
+          drawingZone = false;
+          zoneDrawChip.classList.remove('zone-on');
+          zoneDrawChip.textContent = `⬛ Add Zone (${zones.length})`;
+          trackedObjects.clear();
+          updateStatusText();
+          saveSettings();
+        }
+        return;
+      }
+
+      if (!drawingFence || humanMode) return;
+      if (!fenceLine) {
+        fenceLine = { x1: x, y1: y, x2: x, y2: y };
+        fenceBtn.textContent = "Tap 2nd";
+        statusBadge.textContent = "Tap second point";
+      } else {
+        fenceLine.x2 = x; fenceLine.y2 = y;
+        drawingFence = false;
+        fenceBtn.classList.remove('active');
+        fenceBtn.classList.add('fence-on');
+        fenceBtn.textContent = "Fence On";
+        zones = [];
+        updateStatusText();
+        trackedObjects.clear();
+        saveSettings();
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      handleCanvasTap(e.clientX, e.clientY);
+    });
+
+    // ================= UI EVENTS =================
+    startBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); unlockAudio();
+      if (!stream) startCamera();
+    });
+
+    fenceBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); unlockAudio();
+      if (humanMode) { statusBadge.textContent = "Disable Human Mode first"; return; }
+      menuDrawer.classList.remove('open');
+      zones = [];
+      drawingFence = true; drawingZone = false; zoneStart = null;
+      fenceLine = null; trackedObjects.clear();
+      fenceBtn.classList.add('active'); fenceBtn.classList.remove('fence-on');
+      fenceBtn.textContent = "Tap 1/2";
+      statusBadge.textContent = "Draw fence: tap 2 points";
+    });
+
+    menuBtn.addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); menuDrawer.classList.toggle('open'); });
+    closeMenuBtn.addEventListener('click', (e) => { e.stopPropagation(); menuDrawer.classList.remove('open'); });
+    hideMenuBtn.addEventListener('click', (e) => { e.stopPropagation(); menuDrawer.classList.remove('open'); });
+
+    clearAllChip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      fenceLine = null; zones = []; drawingFence = false; drawingZone = false; zoneStart = null;
+      trackedObjects.clear();
+      fenceBtn.classList.remove('active', 'fence-on'); fenceBtn.textContent = "Draw Fence";
+      zoneDrawChip.classList.remove('zone-on'); zoneDrawChip.textContent = "⬛ Draw Intrusion Zone";
+      zoomInset.style.display = 'none'; plateToast.style.display = 'none';
+      updateStatusText(); saveSettings(); menuDrawer.classList.remove('open');
+    });
+
+    zoneDrawChip.addEventListener('click', (e) => {
+      e.stopPropagation(); unlockAudio();
+      if (humanMode) { statusBadge.textContent = "Disable Human Mode first"; return; }
+      drawingZone = true; drawingFence = false; zoneStart = null; fenceLine = null;
+      menuDrawer.classList.remove('open');
+      zoneDrawChip.classList.add('zone-on');
+      zoneDrawChip.textContent = "Tap 2 Corners...";
+      statusBadge.textContent = "Draw zone: tap top-left corner";
+    });
+
+    loiterChip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const opts = [4, 6, 10, 15];
+      const idx = opts.indexOf(loiterLimitSec);
+      loiterLimitSec = opts[(idx + 1) % opts.length];
+      loiterChip.textContent = `⏱ Loitering: ${loiterLimitSec}s`;
+      saveSettings();
+    });
+
+    humanModeChip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      humanMode = !humanMode;
+      humanModeChip.classList.toggle('human-on', humanMode);
+      if (humanMode) {
+        fenceLine = null; zones = []; drawingFence = false; drawingZone = false;
+        fenceBtn.classList.remove('active', 'fence-on'); fenceBtn.textContent = "Draw Fence";
+      } else zoomInset.style.display = 'none';
+      trackedObjects.clear(); updateStatusText(); saveSettings(); menuDrawer.classList.remove('open');
+    });
+
+    industrialChip.addEventListener('click', (e) => { e.stopPropagation(); industrialMode = !industrialMode; industrialChip.classList.toggle('on', industrialMode); saveSettings(); });
+    nightChip.addEventListener('click', (e) => { e.stopPropagation(); nightMode = !nightMode; nightChip.classList.toggle('on', nightMode); video.classList.toggle('night-mode', nightMode); saveSettings(); });
+    audioChip.addEventListener('click', (e) => { e.stopPropagation(); audioEnabled = !audioEnabled; audioChip.classList.toggle('on', audioEnabled); audioChip.textContent = audioEnabled ? 'Siren + Voice (ON)' : 'Siren + Voice (OFF)'; saveSettings(); });
+    motionChip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      motionSensitivity = (motionSensitivity + 1) % 3;
+      const names = ['LOW', 'MEDIUM', 'HIGH'];
+      motionChip.textContent = `Motion: ${names[motionSensitivity]}`;
+      motionChip.classList.toggle('on', motionSensitivity === 2);
+      saveSettings();
+    });
+
+    evidenceChip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      evidencePanel.style.display = evidencePanel.style.display === 'block' ? 'none' : 'block';
+    });
+
+    testAlarmChip.addEventListener('click', (e) => {
+      e.stopPropagation(); unlockAudio();
+      playSiren(); vibrateAlert(); speakAlert('TEST');
+      alertBadge.style.display = 'block'; alertBadge.textContent = '⚠ TEST ALARM';
+      setTimeout(() => { alertBadge.style.display = 'none'; }, 2500);
+    });
+
+    function saveSettings() {
+      try {
+        localStorage.setItem('aiFenceSettingsV3', JSON.stringify({
+          humanMode, industrialMode, nightMode, audioEnabled, motionSensitivity, loiterLimitSec, fenceLine, zones
+        }));
+      } catch (e) {}
+    }
+
+    function loadSettings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('aiFenceSettingsV3') || '{}');
+        if (saved.humanMode) { humanMode = true; humanModeChip.classList.add('human-on'); }
+        if (saved.industrialMode) { industrialMode = true; industrialChip.classList.add('on'); }
+        if (saved.nightMode) { nightMode = true; nightChip.classList.add('on'); video.classList.add('night-mode'); }
+        if (saved.audioEnabled === false) { audioEnabled = false; audioChip.classList.remove('on'); audioChip.textContent = 'Siren + Voice (OFF)'; }
+        if (typeof saved.motionSensitivity === 'number') {
+          motionSensitivity = saved.motionSensitivity;
+          const names = ['LOW', 'MEDIUM', 'HIGH'];
+          motionChip.textContent = `Motion: ${names[motionSensitivity]}`;
+          motionChip.classList.toggle('on', motionSensitivity === 2);
+        }
+        if (typeof saved.loiterLimitSec === 'number') {
+          loiterLimitSec = saved.loiterLimitSec;
+          loiterChip.textContent = `⏱ Loitering: ${loiterLimitSec}s`;
+        }
+        if (saved.zones && saved.zones.length) {
+          zones = saved.zones;
+          zoneDrawChip.textContent = `⬛ Add Zone (${zones.length})`;
+        } else if (saved.fenceLine && !humanMode) {
+          fenceLine = saved.fenceLine;
+          fenceBtn.classList.add('fence-on'); fenceBtn.textContent = "Fence On";
+        }
+        telegramToken = localStorage.getItem('tgToken') || '';
+        telegramChatId = localStorage.getItem('tgChatId') || '';
+        if (telegramToken) tgToken.value = telegramToken;
+        if (telegramChatId) tgChatId.value = telegramChatId;
+      } catch (e) {}
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    loadSettings();
+    initModel();
+  </script>
+</body>
+</html>
