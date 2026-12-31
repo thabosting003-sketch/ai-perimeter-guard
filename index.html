@@ -1381,7 +1381,8 @@
     printReportBtn.addEventListener('click', () => {
       if (!lastReportData) return;
       const w = window.open('', '_blank');
-      w.document.write(`<html><head><title>Incident Report</title><style>body{font-family:sans-serif;padding:20px}img{max-width:100%}</style></head><body><h1>${lastReportData.company} — Incident Report</h1><p><b>Target:</b> ${lastReportData.label}</p><p><b>Reason:</b> ${lastReportData.reason}</p><p><b>Time:</b> ${lastReportData.time}</p><img src="${lastReportData.image}">${lastReportData.plateImage?`<h3>Plate Zoom</h3><img src="${lastReportData.plateImage}">`:''}<script>window.onload=()=>window.print();<\/script></body></html>`);
+      const printJs = "window.onload=()=>window.print();";
+      w.document.write("<html><head><title>Incident Report</title><style>body{font-family:sans-serif;padding:20px}img{max-width:100%}</style></head><body><h1>" + lastReportData.company + " — Incident Report</h1><p><b>Target:</b> " + lastReportData.label + "</p><p><b>Reason:</b> " + lastReportData.reason + "</p><p><b>Time:</b> " + lastReportData.time + "</p><img src='" + lastReportData.image + "'>" + (lastReportData.plateImage ? "<h3>Plate Zoom</h3><img src='" + lastReportData.plateImage + "'>" : "") + "<script>" + printJs + "<" + "/script></body></html>");
       w.document.close();
     });
     megaphoneChip.addEventListener('click', () => { megaphoneEnabled = !megaphoneEnabled; megaphoneChip.classList.toggle('on', megaphoneEnabled); });
